@@ -38,6 +38,10 @@ function(setup_library target)
 
     cmake_parse_arguments(TARGET "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
+    if(NOT TARGET_SOURCES)
+        set(TARGET_TYPE "INTERFACE")
+    endif()
+
     if(NOT DEFINED TARGET_TYPE)
         set(TARGET_TYPE STATIC)
     endif()
