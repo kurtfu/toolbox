@@ -10,15 +10,6 @@
 #include <utility>
 
 /*****************************************************************************/
-/*** MACRO DEFINITIONS *******************************************************/
-
-#if __cplusplus > 201703L
-    #define RESULT_CONSTEXPR_DESTRUCTOR constexpr
-#else
-    #define RESULT_CONSTEXPR_DESTRUCTOR
-#endif  // __cplusplus
-
-/*****************************************************************************/
 /*** CLASSES *****************************************************************/
 
 template <typename T>
@@ -125,8 +116,7 @@ public:
     constexpr result_t(const result_t& that) = delete;
     constexpr result_t(result_t&& that) = delete;
 
-    RESULT_CONSTEXPR_DESTRUCTOR
-    ~result_t()
+    constexpr ~result_t()
     {
         if (m_has_value)
         {
@@ -186,8 +176,7 @@ public:
     constexpr result_t(const result_t& that) = delete;
     constexpr result_t(result_t&& that) = delete;
 
-    RESULT_CONSTEXPR_DESTRUCTOR
-    ~result_t()
+    constexpr~result_t()
     {
         if (!m_has_value)
         {
