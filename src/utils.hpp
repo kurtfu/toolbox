@@ -8,6 +8,8 @@
 #include <functional>
 #include <string_view>
 #include <utility>
+#include <exception>
+#include <iostream>
 
 /*****************************************************************************/
 /*** MACRO DEFINITIONS *******************************************************/
@@ -44,7 +46,19 @@ void repeat_for(std::chrono::duration<Rep, Period> duration, F&& fn, Args&&... a
     }
 }
 
-void annotate_and_terminate(std::string_view message, const char* file, int line);
-void annotate_and_terminate(const char* message, const char* file, int line);
+inline void annotate_and_terminate(const char* message, const char* file, int line)
+{
+    std::cerr << "Program panicked with\n"
+              << "  " << message << '\n'
+              << "On File: " << file << '\n'
+              << "At Line: " << line << '\n';
+
+    std::terminate();
+}
+
+inline void annotate_and_terminate(std::string_view message, const char* file, int line)
+{
+    annotate_and_terminate(message.data(), file, line);
+}
 
 #endif  // UTILS_HPP
