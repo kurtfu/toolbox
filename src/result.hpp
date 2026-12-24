@@ -21,7 +21,7 @@ public:
     using const_reference = const value_type&;
 
     template <typename... Args>
-    explicit success_t(Args... args)
+    constexpr explicit success_t(Args... args)
         : m_storage(std::forward<Args>(args)...)
     {}
 
@@ -136,7 +136,7 @@ public:
         return m_has_value;
     }
 
-    explicit operator bool() const noexcept
+    constexpr explicit operator bool() const noexcept
     {
         return m_has_value;
     }
@@ -176,7 +176,7 @@ public:
     constexpr result_t(const result_t& that) = delete;
     constexpr result_t(result_t&& that) = delete;
 
-    constexpr~result_t()
+    constexpr ~result_t()
     {
         if (!m_has_value)
         {
@@ -192,7 +192,7 @@ public:
         return m_has_value;
     }
 
-    explicit operator bool() const noexcept
+    constexpr explicit operator bool() const noexcept
     {
         return m_has_value;
     }
@@ -207,7 +207,5 @@ success_t(T) -> success_t<T>;
 
 template <typename T>
 fail_t(T) -> fail_t<T>;
-
-#undef RESULT_CONSTEXPR_DESTRUCTOR
 
 #endif  // RESULT_HPP

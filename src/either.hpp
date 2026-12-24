@@ -39,23 +39,23 @@ public:
     {}
 
     template <typename... Args>
-    void construct(left_t /* unused */, Args&&... args)
+    constexpr void construct(left_t /* unused */, Args&&... args)
     {
         ::new (std::addressof(this->get(left))) Left(std::forward<Args>(args)...);
     }
 
     template <typename... Args>
-    void construct(right_t /* unused */, Args&&... args)
+    constexpr void construct(right_t /* unused */, Args&&... args)
     {
         ::new (std::addressof(this->get(right))) Right(std::forward<Args>(args)...);
     }
 
-    void destruct(left_t /* unused */)
+    constexpr void destruct(left_t /* unused */)
     {
         this->get(left).~Left();
     }
 
-    void destruct(right_t /* unused */)
+    constexpr void destruct(right_t /* unused */)
     {
         this->get(right).~Right();
     }
@@ -104,7 +104,7 @@ private:
         constexpr storage_t(const storage_t&) = delete;
         constexpr storage_t(storage_t&&) noexcept = delete;
 
-        ~storage_t() {}
+        constexpr ~storage_t() {}
 
         constexpr storage_t& operator=(const storage_t&) = delete;
         constexpr storage_t& operator=(storage_t&&) noexcept = delete;
@@ -142,12 +142,12 @@ public:
     {}
 
     template <typename... Args>
-    void construct(left_t /* unused */, Args&&... args)
+    constexpr void construct(left_t /* unused */, Args&&... args)
     {
         ::new (std::addressof(this->get(left))) Left(std::forward<Args>(args)...);
     }
 
-    void destruct(left_t /* unused */)
+    constexpr void destruct(left_t /* unused */)
     {
         this->get(left).~Left();
     }
@@ -179,7 +179,7 @@ private:
         constexpr storage_t(const storage_t&) = delete;
         constexpr storage_t(storage_t&&) noexcept = delete;
 
-        ~storage_t() {}
+        constexpr ~storage_t() {}
 
         constexpr storage_t& operator=(const storage_t&) = delete;
         constexpr storage_t& operator=(storage_t&&) noexcept = delete;
