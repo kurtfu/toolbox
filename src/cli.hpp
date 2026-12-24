@@ -62,7 +62,7 @@ private:
 
     static cli& instance()
     {
-        static cli instance;
+        static cli instance{};
         return instance;
     }
 

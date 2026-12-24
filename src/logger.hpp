@@ -73,7 +73,7 @@ private:
 
     static logger& instance()
     {
-        static logger instance;
+        static logger instance{};
         return instance;
     }
 
