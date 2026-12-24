@@ -4,6 +4,7 @@
 /*****************************************************************************/
 /*** HEADER INCLUDES *********************************************************/
 
+#include <fmt/format.h>
 #include <replxx.hxx>
 
 #include <optional>
@@ -20,8 +21,14 @@ public:
     {
         auto& self = instance();
 
-        self.m_terminal.print(message.data());  // NOLINT(cppcoreguidelines-pro-type-vararg, hicpp-vararg)
-        self.m_terminal.print("\n");            // NOLINT(cppcoreguidelines-pro-type-vararg, hicpp-vararg)
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg)
+        self.m_terminal.print("%.*s\n", static_cast<int>(message.size()), message.data());
+    }
+
+    template <typename... T>
+    static void println(fmt::format_string<T...> fmt, T&&... args)
+    {
+        println(fmt::format(fmt, std::forward<T>(args)...));
     }
 
     static std::optional<std::string> input()
@@ -38,16 +45,16 @@ public:
         return prompt;
     }
 
-    static void save(std::string_view file)
+    static void save(const std::string& file)
     {
         auto& self = instance();
-        self.m_terminal.history_save(file.data());
+        self.m_terminal.history_save(file);
     }
 
-    static void load(std::string_view file)
+    static void load(const std::string& file)
     {
         auto& self = instance();
-        self.m_terminal.history_load(file.data());
+        self.m_terminal.history_load(file);
     }
 
 private:
