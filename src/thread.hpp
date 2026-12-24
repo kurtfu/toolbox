@@ -96,12 +96,10 @@ public:
         }
 
 #if defined(__linux__)
-        pin(core);
+        return pin(pthread_self(), core);
 #else
         return fail_t<int>(ENOTSUP);
 #endif
-
-        return {};
     }
 
     [[nodiscard]] static result_t<void, int> pin_this_thread_to_core(int index)
@@ -129,7 +127,7 @@ private:
         CPU_SET(index, &cpuset);
         CPU_SET(static_cast<std::size_t>(core), &cpuset);
 
-        return check(pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset));
+        return check(pthread_setaffinity_np(thread, sizeof(cpuset), &cpuset));
     }
 
     static result_t<void, int> check(int status)
