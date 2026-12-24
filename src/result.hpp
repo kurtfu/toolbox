@@ -21,7 +21,8 @@ public:
     using const_reference = const value_type&;
 
     template <typename... Args>
-    constexpr explicit success_t(Args... args)
+        requires(!(sizeof...(Args) == 1 && (std::is_same_v<std::remove_cvref_t<Args>, success_t> && ...)))
+    explicit constexpr success_t(Args... args)
         : m_storage(std::forward<Args>(args)...)
     {}
 
@@ -49,6 +50,10 @@ private:
     value_type m_storage;
 };
 
+template <>
+class success_t<void>
+{};
+
 template <typename T>
 class fail_t
 {
@@ -58,7 +63,8 @@ public:
     using const_reference = const value_type&;
 
     template <typename... Args>
-    explicit fail_t(Args... args)
+        requires(!(sizeof...(Args) == 1 && (std::is_same_v<std::remove_cvref_t<Args>, fail_t> && ...)))
+    explicit constexpr fail_t(Args... args)
         : m_storage(std::forward<Args>(args)...)
     {}
 
@@ -94,22 +100,22 @@ class result_t<Value, Error, std::enable_if_t<!std::is_void_v<Value>>>
 {
     using storage_type = either_t<Value, Error>;
 
-    static constexpr auto value = storage_type::left;
-    static constexpr auto error = storage_type::right;
+    static constexpr auto value_tag = storage_type::left;
+    static constexpr auto error_tag = storage_type::right;
 
 public:
     using value_type = Value;
     using error_type = Error;
 
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions)
-    constexpr result_t(success_t<value_type> item)
-        : m_storage(value, std::move(*item))
+    // NOLINTNEXTLINE(google-explicit-constructor, cppcoreguidelines-rvalue-reference-param-not-moved)
+    constexpr result_t(success_t<value_type>&& item)
+        : m_storage(value_tag, std::move(*item))
         , m_has_value(true)
     {}
 
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions)
-    constexpr result_t(fail_t<error_type> item)
-        : m_storage(error, std::move(*item))
+    // NOLINTNEXTLINE(google-explicit-constructor, cppcoreguidelines-rvalue-reference-param-not-moved)
+    constexpr result_t(fail_t<error_type>&& item)
+        : m_storage(error_tag, std::move(*item))
         , m_has_value(false)
     {}
 
@@ -120,23 +126,43 @@ public:
     {
         if (m_has_value)
         {
-            m_storage.destruct(value);
+            m_storage.destruct(value_tag);
         }
         else
         {
-            m_storage.destruct(error);
+            m_storage.destruct(error_tag);
         }
     }
 
     result_t& operator=(const result_t& that) = delete;
     result_t& operator=(result_t&& that) = delete;
 
+    constexpr value_type& value() noexcept
+    {
+        return m_storage.get(value_tag);
+    }
+
+    constexpr const value_type& value() const noexcept
+    {
+        return m_storage.get(value_tag);
+    }
+
+    constexpr error_type& error() noexcept
+    {
+        return m_storage.get(error_tag);
+    }
+
+    constexpr const error_type& error() const noexcept
+    {
+        return m_storage.get(error_tag);
+    }
+
     [[nodiscard]] constexpr bool has_value() const
     {
         return m_has_value;
     }
 
-    constexpr explicit operator bool() const noexcept
+    explicit constexpr operator bool() const noexcept
     {
         return m_has_value;
     }
@@ -151,25 +177,25 @@ class result_t<Value, Error, std::enable_if_t<std::is_void_v<Value>>>
 {
     using storage_type = either_t<Error>;
 
-    static constexpr auto error = storage_type::left;
+    static constexpr auto error_tag = storage_type::left;
 
 public:
     using value_type = Value;
     using error_type = Error;
 
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions)
+    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr result_t()
         : m_has_value(true)
     {}
 
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions)
+    // NOLINTNEXTLINE(google-explicit-constructor)
     constexpr result_t(success_t<value_type> /* item */)
         : m_has_value(true)
     {}
 
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions)
-    constexpr result_t(fail_t<error_type> item)
-        : m_storage(error, std::move(*item))
+    // NOLINTNEXTLINE(google-explicit-constructor, cppcoreguidelines-rvalue-reference-param-not-moved)
+    constexpr result_t(fail_t<error_type>&& item)
+        : m_storage(error_tag, std::move(*item))
         , m_has_value(false)
     {}
 
@@ -180,19 +206,29 @@ public:
     {
         if (!m_has_value)
         {
-            m_storage.destruct(error);
+            m_storage.destruct(error_tag);
         }
     }
 
     result_t& operator=(const result_t& that) = delete;
     result_t& operator=(result_t&& that) = delete;
 
+    constexpr error_type& error() noexcept
+    {
+        return m_storage.get(error_tag);
+    }
+
+    constexpr const error_type& error() const noexcept
+    {
+        return m_storage.get(error_tag);
+    }
+
     [[nodiscard]] constexpr bool has_value() const
     {
         return m_has_value;
     }
 
-    constexpr explicit operator bool() const noexcept
+    explicit constexpr operator bool() const noexcept
     {
         return m_has_value;
     }
