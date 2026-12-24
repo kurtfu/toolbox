@@ -6,15 +6,13 @@
 
 #include <chrono>
 #include <functional>
-#include <string_view>
-#include <utility>
-#include <exception>
 #include <iostream>
+#include <string_view>
 
 /*****************************************************************************/
 /*** MACRO DEFINITIONS *******************************************************/
 
-#define panic(message) annotate_and_terminate(message, __FILE__, __LINE__)
+#define panic(message) annotate_and_terminate((message), __FILE__, __LINE__)
 
 /*****************************************************************************/
 /*** CLASSES *****************************************************************/
@@ -36,27 +34,27 @@ namespace utils
 
 template <typename Rep, typename Period, typename F, typename... Args>
     requires std::invocable<F, Args...> && std::is_void_v<std::invoke_result_t<F, Args...>>
-void repeat_for(std::chrono::duration<Rep, Period> duration, F&& fn, Args&&... args)
+void repeat_for(std::chrono::duration<Rep, Period> duration, F&& fn, Args&&... args)  // NOLINT(cppcoreguidelines-missing-std-forward)
 {
     auto start = std::chrono::steady_clock::now();
 
     while (std::chrono::steady_clock::now() - start < duration)
     {
-        std::invoke(std::forward<F>(fn), std::forward<Args>(args)...);
+        std::invoke(fn, args...);
     }
 }
 
-inline void annotate_and_terminate(const char* message, const char* file, int line)
+[[noreturn]] inline void annotate_and_terminate(const char* message, const char* file, int line)
 {
     std::cerr << "Program panicked with\n"
-              << "  " << message << '\n'
+              << "  " << (message ? message : "unspecified reason") << '\n'
               << "On File: " << file << '\n'
               << "At Line: " << line << '\n';
 
-    std::terminate();
+    std::abort();
 }
 
-inline void annotate_and_terminate(std::string_view message, const char* file, int line)
+[[noreturn]] inline void annotate_and_terminate(std::string_view message, const char* file, int line)
 {
     annotate_and_terminate(message.data(), file, line);
 }
