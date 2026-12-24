@@ -243,7 +243,13 @@ public:
         auto size = length;
 #endif
 
-        auto result = ::send(m_descriptor, buffer, size, 0);
+#if defined (MSG_NOSIGNAL)
+        constexpr int flags = MSG_NOSIGNAL;
+#else
+        constexpr int flags = 0;
+#endif
+
+        auto result = ::send(m_descriptor, buffer, size, flags);
 
         if (result == socket_error)
         {
@@ -277,7 +283,7 @@ public:
             return fail_t<int>(EMSGSIZE);
         }
 
-        return success_t<std::size_t>();
+        return success_t<std::size_t>(received);
     }
 
     [[nodiscard]] result_t<std::size_t, int> poll(int timeout) const
