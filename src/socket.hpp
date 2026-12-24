@@ -25,18 +25,13 @@
 #include <string_view>
 
 #if defined(__WIN32)
-// NOLINTNEXTLINE(cert-err58-cpp)
-static const bool initialized = [] {
-    std::ignore = std::atexit([] {
-        if (initialized)
-        {
-            WSACleanup();
-        }
-    });
+inline const bool winsock_initialized = [] {
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+    {
+        return false;
+    }
 
-    WSADATA data;
-    WSAStartup(MAKEWORD(2, 2), &data);
-
+    std::atexit([] { WSACleanup(); });
     return true;
 }();
 #endif
