@@ -4,12 +4,16 @@
 /*****************************************************************************/
 /*** HEADER INCLUDES *********************************************************/
 
+#include "result.hpp"
+
 #if defined(__linux__)
     #include <pthread.h>
     #include <sched.h>
 #endif  // __linux__
 
-#include <string_view>
+#include <cerrno>
+#include <memory>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -38,7 +42,21 @@ public:
     }
 
     thread_t& operator=(const thread_t& /* that */) = delete;
-    thread_t& operator=(thread_t&& /* that */) = default;
+
+    thread_t& operator=(thread_t&& that) noexcept
+    {
+        if (this != std::addressof(that))
+        {
+            if (m_thread.joinable())
+            {
+                m_thread.join();
+            }
+
+            m_thread = std::move(that.m_thread);
+        }
+
+        return *this;
+    }
 
     [[nodiscard]] bool joinable() const noexcept
     {
@@ -50,55 +68,81 @@ public:
         m_thread.join();
     }
 
-    void set_name(std::string_view name)
+    [[nodiscard]] result_t<void, int> set_name(const std::string& name)
     {
         if (m_thread.get_id() == std::thread::id())
         {
-            return;
+            return fail_t<int>(ESRCH);
         }
 
 #if defined(__linux__)
-        pthread_setname_np(m_thread.native_handle(), name.data());
+        return check(pthread_setname_np(m_thread.native_handle(), name.c_str()));
 #else
         (void)name;
+        return fail_t<int>(ENOTSUP);
 #endif
     }
 
-    void set_affinity(int core)
+    [[nodiscard]] result_t<void, int> set_affinity(int core)
     {
-        if (m_thread.get_id() == std::thread::id() || core == -1)
+        if (core == -1)
         {
-            return;
+            return {};
+        }
+
+        if (m_thread.get_id() == std::thread::id())
+        {
+            return fail_t<int>(ESRCH);
         }
 
 #if defined(__linux__)
-        cpu_set_t cpuset{};
-
-        CPU_ZERO(&cpuset);
-        CPU_SET(static_cast<std::size_t>(core), &cpuset);
-
-        pthread_setaffinity_np(m_thread.native_handle(), sizeof(cpuset), &cpuset);
+        pin(core);
+#else
+        return fail_t<int>(ENOTSUP);
 #endif
+
+        return {};
     }
 
-    static void pin_this_thread_to_core(int index)
+    [[nodiscard]] static result_t<void, int> pin_this_thread_to_core(int index)
     {
         if (index == -1)
         {
-            return;
+            return {};
         }
 
 #if defined(__linux__)
-        cpu_set_t cpuset{};
+        return pin(pthread_self(), index);
+#else
+        return fail_t<int>(ENOTSUP);
 
-        CPU_ZERO(&cpuset);
-        CPU_SET(index, &cpuset);
-
-        pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset);
 #endif
     }
 
 private:
+#if defined(__linux__)
+    static result_t<void, int> pin(pthread_t thread, int core)
+    {
+        cpu_set_t cpuset{};
+
+        CPU_ZERO(&cpuset);
+        CPU_SET(index, &cpuset);
+        CPU_SET(static_cast<std::size_t>(core), &cpuset);
+
+        return check(pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset));
+    }
+
+    static result_t<void, int> check(int status)
+    {
+        if (status != 0)
+        {
+            return fail_t<int>(status);
+        }
+
+        return {};
+    }
+#endif
+
     std::thread m_thread;
 };
 
