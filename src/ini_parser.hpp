@@ -7,7 +7,6 @@
 #include "utils.hpp"
 
 #include <cstddef>
-#include <format>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -68,7 +67,7 @@ namespace ini_parser
 
             if (!(iss >> std::boolalpha >> value) || !(iss >> std::ws).eof())
             {
-                panic(std::format("error: invalid conversion from '{}' to '{}'", input, demangle(typeid(T).name())));
+                panic("error: invalid conversion from '{}' to '{}'", input, demangle(typeid(T).name()));
             }
 
             return value;
@@ -143,7 +142,7 @@ namespace ini_parser
                 {
                     if (text.back() != ']')
                     {
-                        panic(std::format("error: invalid section from at line {}", line));
+                        panic("error: invalid section from at line {}", line);
                     }
 
                     section = std::string(detail::trim(text.substr(1, text.size() - 2)));
@@ -154,7 +153,7 @@ namespace ini_parser
 
                 if (equals == std::string_view::npos)
                 {
-                    panic(std::format("error: invalid key-value form at line {}", line));
+                    panic("error: invalid key-value form at line {}", line);
                 }
 
                 auto key = std::string(detail::trim(text.substr(0, equals)));
@@ -162,7 +161,7 @@ namespace ini_parser
 
                 if (key.empty())
                 {
-                    panic(std::format("error: empty key at line {}", line));
+                    panic("error: empty key at line {}", line);
                 }
 
                 result.m_data[section][key].emplace_back(std::move(value));
@@ -177,7 +176,7 @@ namespace ini_parser
 
             if (!file.is_open())
             {
-                panic(std::format("error: file '{}' does not exists", path));
+                panic("error: file '{}' does not exists", path);
             }
 
             std::stringstream ss;
@@ -224,7 +223,7 @@ namespace ini_parser
         {
             if (!has(section, key))
             {
-                panic(std::format("error: missing key '{}' in section '{}'", key, section));
+                panic("error: missing key '{}' in section '{}'", key, section);
             }
 
             return m_data.at(section).at(key);
