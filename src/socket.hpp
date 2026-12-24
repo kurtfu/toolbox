@@ -6,26 +6,30 @@
 
 #include "result.hpp"
 
-#if defined(__WIN32)
+#if defined(_WIN32)
     #include <winsock2.h>
     #include <ws2tcpip.h>
 #else
     #include <arpa/inet.h>
     #include <netinet/in.h>
+    #include <netinet/tcp.h>
     #include <sys/socket.h>
 
     #include <poll.h>
     #include <unistd.h>
 #endif
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
-#include <optional>
 #include <string_view>
 
-#if defined(__WIN32)
+#if defined(_WIN32)
 inline const bool winsock_initialized = [] {
+    WSADATA data{};
+
     if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
     {
         return false;
@@ -39,7 +43,7 @@ inline const bool winsock_initialized = [] {
 /*****************************************************************************/
 /*** MACRO DEFINITIONS *******************************************************/
 
-#if defined(__WIN32)
+#if defined(_WIN32)
     #define SOCKET_ERROR_CODE WSAGetLastError()
 #else
     #define SOCKET_ERROR_CODE errno
@@ -52,15 +56,17 @@ class socket_t
 {
     friend success_t<socket_t>;
 
-#if defined(__WIN32)
+#if defined(_WIN32)
     using descriptor_t = SOCKET;
 
     static constexpr descriptor_t invalid_descriptor = INVALID_SOCKET;
+    static constexpr int invalid_argument = WSAEINVAL;
     static constexpr int socket_error = SOCKET_ERROR;
 #else
     using descriptor_t = int;
 
     static constexpr descriptor_t invalid_descriptor = -1;
+    static constexpr int invalid_argument = EINVAL;
     static constexpr int socket_error = -1;
 #endif
 
@@ -68,8 +74,24 @@ public:
     static constexpr int default_backlog_length = 128;
 
     socket_t()
+#if defined(__linux__)
+        : m_descriptor(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0))
+
+#else
         : m_descriptor(::socket(AF_INET, SOCK_STREAM, 0))
-    {}
+#endif
+    {
+        int enable = 1;
+
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        const auto* value = reinterpret_cast<const char*>(&enable);
+
+        ::setsockopt(m_descriptor, IPPROTO_TCP, TCP_NODELAY, value, sizeof(enable));
+
+#if defined(SO_NOSIGPIPE)
+        ::setsockopt(m_descriptor, SOL_SOCKET, SO_NOSIGPIPE, value, sizeof(enable));
+#endif
+    }
 
     socket_t(socket_t&& that) noexcept
         : m_descriptor(that.m_descriptor)
@@ -106,12 +128,15 @@ public:
         socket.sin_port = htons(port);
 
         // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-        ::inet_pton(AF_INET, addr.data(), &socket.sin_addr);
+        if (::inet_pton(AF_INET, addr.data(), &socket.sin_addr) != 1)
+        {
+            return fail_t<int>(invalid_argument);
+        }
 
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
         auto* sock_addr = reinterpret_cast<sockaddr*>(&socket);
 
-#if defined(__WIN32)
+#if defined(_WIN32)
         char enable = 1;
 #else
         int enable = 1;
@@ -147,13 +172,11 @@ public:
 
     [[nodiscard]] result_t<socket_t, int> accept() const
     {
-        sockaddr_in socket{};
-        socklen_t socket_length = sizeof(socket);
-
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        auto* socket_addr = reinterpret_cast<sockaddr*>(&socket);
-
-        auto client_fd = ::accept(m_descriptor, socket_addr, &socket_length);
+#if defined(__linux__)
+        auto client_fd = ::accept4(m_descriptor, nullptr, nullptr, SOCK_CLOEXEC);
+#else
+        auto client_fd = ::accept(m_descriptor, nullptr, nullptr);
+#endif
 
         if (client_fd == invalid_descriptor)
         {
@@ -171,7 +194,10 @@ public:
         socket.sin_port = htons(port);
 
         // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-        ::inet_pton(AF_INET, addr.data(), &socket.sin_addr);
+        if (::inet_pton(AF_INET, addr.data(), &socket.sin_addr) != 1)
+        {
+            return fail_t<int>(invalid_argument);
+        }
 
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
         auto* socket_addr = reinterpret_cast<sockaddr*>(&socket);
@@ -190,7 +216,7 @@ public:
     {
         if (m_descriptor != invalid_descriptor)
         {
-#if defined(__WIN32)
+#if defined(_WIN32)
             ::shutdown(m_descriptor, SD_BOTH);
             ::closesocket(m_descriptor);
 #else
@@ -202,16 +228,15 @@ public:
         }
     }
 
-    [[nodiscard]] std::optional<std::size_t> send(std::string_view message) const
+    [[nodiscard]] result_t<std::size_t, int> send(std::string_view message) const
     {
         return send(message.data(), message.length());
     }
 
-    [[nodiscard]] std::optional<std::size_t> send(const void* data, std::size_t length) const
+    [[nodiscard]] result_t<std::size_t, int> send(const void* data, std::size_t length) const
     {
-#if defined(__WIN32)
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        const auto* buffer = reinterpret_cast<const char*>(data);
+#if defined(_WIN32)
+        const auto* buffer = static_cast<const char*>(data);
         auto size = static_cast<int>(length);
 #else
         const auto* buffer = data;
@@ -220,19 +245,18 @@ public:
 
         auto result = ::send(m_descriptor, buffer, size, 0);
 
-        if (result == -1)
+        if (result == socket_error)
         {
-            return std::nullopt;
+            return fail_t<int>(SOCKET_ERROR_CODE);
         }
 
-        return static_cast<std::size_t>(result);
+        return success_t<std::size_t>(static_cast<std::size_t>(result));
     }
 
-    [[nodiscard]] std::optional<std::size_t> recv(void* data, std::size_t length) const
+    [[nodiscard]] result_t<std::size_t, int> recv(void* data, std::size_t length) const
     {
-#if defined(__WIN32)
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        auto* buffer = reinterpret_cast<char*>(data);
+#if defined(_WIN32)
+        auto* buffer = static_cast<char*>(data);
         auto size = static_cast<int>(length);
 #else
         auto* buffer = data;
@@ -241,15 +265,22 @@ public:
 
         auto result = ::recv(m_descriptor, buffer, size, 0);
 
-        if (result == 0 || result == -1)
+        if (result == socket_error)
         {
-            return std::nullopt;
+            return fail_t<int>(SOCKET_ERROR_CODE);
         }
 
-        return static_cast<std::size_t>(result);
+        auto received = static_cast<std::size_t>(result);
+
+        if (received > length)
+        {
+            return fail_t<int>(EMSGSIZE);
+        }
+
+        return success_t<std::size_t>();
     }
 
-    [[nodiscard]] std::optional<std::size_t> poll(int timeout) const
+    [[nodiscard]] result_t<std::size_t, int> poll(int timeout) const
     {
         pollfd pfd{};
 
@@ -257,17 +288,23 @@ public:
         pfd.events = POLLIN;
         pfd.revents = 0;
 
-#if defined(__WIN32)
+#if defined(_WIN32)
         auto result = WSAPoll(std::addressof(pfd), 1, timeout);
 #else
         auto result = ::poll(std::addressof(pfd), 1, timeout);
 #endif
-        if (result == -1)
+
+        if (result == socket_error)
         {
-            return std::nullopt;
+            return fail_t<int>(SOCKET_ERROR_CODE);
         }
 
-        return static_cast<std::size_t>(result);
+        if (result > 0 && (pfd.revents & (POLLIN | POLLERR)) == 0)
+        {
+            return fail_t<int>((pfd.revents & POLLNVAL) != 0 ? EBADF : ENOTCONN);
+        }
+
+        return success_t<std::size_t>(static_cast<std::size_t>(result));
     }
 
     [[nodiscard]] descriptor_t native_handle() const
@@ -278,7 +315,26 @@ public:
 private:
     explicit socket_t(descriptor_t descriptor)
         : m_descriptor(descriptor)
-    {}
+    {
+        int type = 0;
+        socklen_t length = sizeof(type);
+
+        ::getsockopt(m_descriptor, SOL_SOCKET, SO_TYPE, &type, &length);
+
+        if (type == SOCK_STREAM)
+        {
+            int enable = 1;
+
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+            const auto* value = reinterpret_cast<const char*>(&enable);
+
+            ::setsockopt(m_descriptor, IPPROTO_TCP, TCP_NODELAY, value, sizeof(enable));
+
+#if defined(SO_NOSIGPIPE)
+            ::setsockopt(m_descriptor, SOL_SOCKET, SO_NOSIGPIPE, value, sizeof(enable));
+#endif
+        }
+    }
 
     descriptor_t m_descriptor;
 };
