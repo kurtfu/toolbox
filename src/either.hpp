@@ -5,6 +5,7 @@
 /*** HEADER INCLUDES *********************************************************/
 
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 /*****************************************************************************/
@@ -41,13 +42,13 @@ public:
     template <typename... Args>
     constexpr void construct(left_t /* unused */, Args&&... args)
     {
-        ::new (std::addressof(this->get(left))) Left(std::forward<Args>(args)...);
+        std::construct_at(std::addressof(this->get(left)), std::forward<Args>(args)...);
     }
 
     template <typename... Args>
     constexpr void construct(right_t /* unused */, Args&&... args)
     {
-        ::new (std::addressof(this->get(right))) Right(std::forward<Args>(args)...);
+        std::construct_at(std::addressof(this->get(right)), std::forward<Args>(args)...);
     }
 
     constexpr void destruct(left_t /* unused */)
@@ -102,9 +103,17 @@ private:
         {}
 
         constexpr storage_t(const storage_t&) = delete;
-        constexpr storage_t(storage_t&&) noexcept = delete;
+        constexpr storage_t(storage_t&&) = delete;
+
+        constexpr storage_t(storage_t&&) noexcept
+            requires(std::is_trivially_move_constructible_v<Left> && std::is_trivially_move_constructible_v<Right>)
+        = default;
 
         constexpr ~storage_t() {}
+
+        constexpr ~storage_t()
+            requires(std::is_trivially_destructible_v<Left> && std::is_trivially_destructible_v<Right>)
+        = default;
 
         constexpr storage_t& operator=(const storage_t&) = delete;
         constexpr storage_t& operator=(storage_t&&) noexcept = delete;
@@ -144,7 +153,7 @@ public:
     template <typename... Args>
     constexpr void construct(left_t /* unused */, Args&&... args)
     {
-        ::new (std::addressof(this->get(left))) Left(std::forward<Args>(args)...);
+        std::construct_at(std::addressof(this->get(left)), std::forward<Args>(args)...);
     }
 
     constexpr void destruct(left_t /* unused */)
@@ -177,9 +186,17 @@ private:
         {}
 
         constexpr storage_t(const storage_t&) = delete;
-        constexpr storage_t(storage_t&&) noexcept = delete;
+        constexpr storage_t(storage_t&&) = delete;
+
+        constexpr storage_t(storage_t&&) noexcept
+            requires(std::is_trivially_move_constructible_v<Left>)
+        = default;
 
         constexpr ~storage_t() {}
+
+        constexpr ~storage_t()
+            requires(std::is_trivially_destructible_v<Left>)
+        = default;
 
         constexpr storage_t& operator=(const storage_t&) = delete;
         constexpr storage_t& operator=(storage_t&&) noexcept = delete;

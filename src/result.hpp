@@ -22,7 +22,7 @@ public:
 
     template <typename... Args>
         requires(!(sizeof...(Args) == 1 && (std::is_same_v<std::remove_cvref_t<Args>, success_t> && ...)))
-    explicit constexpr success_t(Args... args)
+    explicit constexpr success_t(Args&&... args)
         : m_storage(std::forward<Args>(args)...)
     {}
 
@@ -64,7 +64,7 @@ public:
 
     template <typename... Args>
         requires(!(sizeof...(Args) == 1 && (std::is_same_v<std::remove_cvref_t<Args>, fail_t> && ...)))
-    explicit constexpr fail_t(Args... args)
+    explicit constexpr fail_t(Args&&... args)
         : m_storage(std::forward<Args>(args)...)
     {}
 
@@ -119,8 +119,12 @@ public:
         , m_has_value(false)
     {}
 
-    constexpr result_t(const result_t& that) = delete;
-    constexpr result_t(result_t&& that) = delete;
+    constexpr result_t(const result_t&) = delete;
+    constexpr result_t(result_t&&) = delete;
+
+    constexpr result_t(result_t&&)
+        requires(std::is_trivially_move_constructible_v<Value> && std::is_trivially_move_constructible_v<Error>)
+    = default;
 
     constexpr ~result_t()
     {
@@ -134,30 +138,44 @@ public:
         }
     }
 
-    result_t& operator=(const result_t& that) = delete;
-    result_t& operator=(result_t&& that) = delete;
+    constexpr ~result_t()
+        requires(std::is_trivially_destructible_v<Value> && std::is_trivially_destructible_v<Error>)
+    = default;
 
-    constexpr value_type& value() noexcept
+    result_t& operator=(const result_t&) = delete;
+    result_t& operator=(result_t&&) = delete;
+
+    constexpr value_type& value() & noexcept
     {
         return m_storage.get(value_tag);
     }
 
-    constexpr const value_type& value() const noexcept
+    constexpr const value_type& value() const& noexcept
     {
         return m_storage.get(value_tag);
     }
 
-    constexpr error_type& error() noexcept
+    constexpr value_type&& value() && noexcept
+    {
+        return std::move(m_storage.get(value_tag));
+    }
+
+    constexpr error_type& error() & noexcept
     {
         return m_storage.get(error_tag);
     }
 
-    constexpr const error_type& error() const noexcept
+    constexpr const error_type& error() const& noexcept
     {
         return m_storage.get(error_tag);
     }
 
-    [[nodiscard]] constexpr bool has_value() const
+    constexpr error_type&& error() && noexcept
+    {
+        return std::move(m_storage.get(error_tag));
+    }
+
+    [[nodiscard]] constexpr bool has_value() const noexcept
     {
         return m_has_value;
     }
@@ -199,8 +217,12 @@ public:
         , m_has_value(false)
     {}
 
-    constexpr result_t(const result_t& that) = delete;
-    constexpr result_t(result_t&& that) = delete;
+    constexpr result_t(const result_t&) = delete;
+    constexpr result_t(result_t&&) = delete;
+
+    constexpr result_t(result_t&&)
+        requires(std::is_trivially_move_constructible_v<Error>)
+    = default;
 
     constexpr ~result_t()
     {
@@ -210,8 +232,12 @@ public:
         }
     }
 
-    result_t& operator=(const result_t& that) = delete;
-    result_t& operator=(result_t&& that) = delete;
+    constexpr ~result_t()
+        requires(std::is_trivially_destructible_v<Error>)
+    = default;
+
+    result_t& operator=(const result_t&) = delete;
+    result_t& operator=(result_t&&) = delete;
 
     constexpr error_type& error() noexcept
     {
