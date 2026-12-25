@@ -73,6 +73,22 @@ class socket_t
 public:
     static constexpr int default_backlog_length = 128;
 
+    [[nodiscard]] static result_t<socket_t, int> create()
+    {
+#if defined(__linux__)
+        auto descriptor = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+        auto descriptor = ::socket(AF_INET, SOCK_STREAM, 0);
+#endif
+
+        if (descriptor == invalid_descriptor)
+        {
+            return fail_t<int>(SOCKET_ERROR_CODE);
+        }
+
+        return success_t<socket_t>(descriptor);
+    }
+
     socket_t()
 #if defined(__linux__)
         : m_descriptor(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0))
@@ -136,13 +152,12 @@ public:
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
         auto* sock_addr = reinterpret_cast<sockaddr*>(&socket);
 
-#if defined(_WIN32)
-        char enable = 1;
-#else
         int enable = 1;
-#endif
 
-        ::setsockopt(m_descriptor, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        const auto* value = reinterpret_cast<const char*>(&enable);
+
+        ::setsockopt(m_descriptor, SOL_SOCKET, SO_REUSEADDR, value, sizeof(enable));
 
 #if defined(__linux__) || defined(__APPLE__)
         ::setsockopt(m_descriptor, SOL_SOCKET, SO_REUSEPORT, &enable, sizeof(enable));
@@ -243,7 +258,7 @@ public:
         auto size = length;
 #endif
 
-#if defined (MSG_NOSIGNAL)
+#if defined(MSG_NOSIGNAL)
         constexpr int flags = MSG_NOSIGNAL;
 #else
         constexpr int flags = 0;
@@ -322,24 +337,16 @@ private:
     explicit socket_t(descriptor_t descriptor)
         : m_descriptor(descriptor)
     {
-        int type = 0;
-        socklen_t length = sizeof(type);
+        int enable = 1;
 
-        ::getsockopt(m_descriptor, SOL_SOCKET, SO_TYPE, &type, &length);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
+        const auto* value = reinterpret_cast<const char*>(&enable);
 
-        if (type == SOCK_STREAM)
-        {
-            int enable = 1;
-
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-            const auto* value = reinterpret_cast<const char*>(&enable);
-
-            ::setsockopt(m_descriptor, IPPROTO_TCP, TCP_NODELAY, value, sizeof(enable));
+        ::setsockopt(m_descriptor, IPPROTO_TCP, TCP_NODELAY, value, sizeof(enable));
 
 #if defined(SO_NOSIGPIPE)
-            ::setsockopt(m_descriptor, SOL_SOCKET, SO_NOSIGPIPE, value, sizeof(enable));
+        ::setsockopt(m_descriptor, SOL_SOCKET, SO_NOSIGPIPE, value, sizeof(enable));
 #endif
-        }
     }
 
     descriptor_t m_descriptor;
