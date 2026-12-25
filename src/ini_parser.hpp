@@ -6,12 +6,17 @@
 
 #include "utils.hpp"
 
+#include <charconv>
 #include <cstddef>
+#include <cstdlib>
 #include <fstream>
+#include <locale>
 #include <map>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 #include <typeinfo>
 #include <utility>
 #include <vector>
@@ -43,13 +48,28 @@ namespace ini_parser
             return text.substr(begin, end - begin + 1);
         }
 
+        [[nodiscard]] inline std::string_view strip_comment(std::string_view text) noexcept
+        {
+            for (std::size_t i = 0; i < text.size(); i++)
+            {
+                auto is_marker = text[i] == '#' || text[i] == ';';
+
+                if (is_marker && (i == 0 || text[i - 1] == ' ' || text[i - 1] == '\t'))
+                {
+                    return text.substr(0, i);
+                }
+            }
+
+            return text;
+        }
+
         inline std::string demangle(const char* name)
         {
 #if defined(__GNUC__) || defined(__clang__)
             int status = 0;
 
-            auto deleter = [](char* pointer){
-                std::free(pointer); // NOLINT(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
+            auto deleter = [](char* pointer) {
+                std::free(pointer);  // NOLINT(cppcoreguidelines-no-malloc, cppcoreguidelines-owning-memory)
             };
 
             std::unique_ptr<char, decltype(deleter)> result{abi::__cxa_demangle(name, nullptr, nullptr, &status)};
@@ -62,10 +82,27 @@ namespace ini_parser
         template <typename T>
         T convert(const std::string& input)
         {
-            std::istringstream iss(input);
-            T value;
+            T value{};
+            bool converted = false;
 
-            if (!(iss >> std::boolalpha >> value) || !(iss >> std::ws).eof())
+            if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool> && std::is_same_v<T, char>)
+            {
+                auto text = trim(input);
+
+                const auto* end = text.data() + text.size();  // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+                auto [last, error] = std::from_chars(text.data(), end, value);
+
+                converted = (error == std::errc{} && last == end);
+            }
+            else
+            {
+                std::istringstream iss(input);
+                iss.imbue(std::locale::classic());
+
+                converted = ((iss >> std::boolalpha >> value) && (iss >> std::ws).eof());
+            }
+
+            if (!converted)
             {
                 panic("error: invalid conversion from '{}' to '{}'", input, demangle(typeid(T).name()));
             }
@@ -103,7 +140,7 @@ namespace ini_parser
 
                 while (std::getline(iss, item, ','))
                 {
-                    result.emplace_back(std::move(detail::convert<T>(item)));
+                    result.emplace_back(detail::convert<T>(std::string(detail::trim(item))));
                 }
             }
 
@@ -117,23 +154,27 @@ namespace ini_parser
         static result_t from_string(const std::string& content)
         {
             std::istringstream iss(content);
+            return from_stream(iss);
+        }
 
+        static result_t from_stream(std::istream& stream)
+        {
             std::size_t line = 0;
             std::string section;
 
             result_t result{};
 
-            for (std::string input; std::getline(iss, input);)
+            for (std::string input; std::getline(stream, input);)
             {
                 line += 1;
                 std::string_view text = input;
 
-                if (auto comment = text.find_first_of("#;"); comment != std::string_view::npos)
+                if (line == 1 && text.starts_with("\xEF\xBB\xBF"))
                 {
-                    text = text.substr(0, comment);
+                    text.remove_prefix(3);
                 }
 
-                if (text = detail::trim(text); text.empty())
+                if (text = detail::trim(detail::strip_comment(text)); text.empty())
                 {
                     continue;
                 }
@@ -142,10 +183,12 @@ namespace ini_parser
                 {
                     if (text.back() != ']')
                     {
-                        panic("error: invalid section from at line {}", line);
+                        panic("error: invalid section form at line {}", line);
                     }
 
                     section = std::string(detail::trim(text.substr(1, text.size() - 2)));
+                    result.m_data.try_emplace(section);
+
                     continue;
                 }
 
@@ -167,6 +210,11 @@ namespace ini_parser
                 result.m_data[section][key].emplace_back(std::move(value));
             }
 
+            if (stream.bad())
+            {
+                panic("error: read failure after line {}", line);
+            }
+
             return result;
         }
 
@@ -176,13 +224,10 @@ namespace ini_parser
 
             if (!file.is_open())
             {
-                panic("error: file '{}' does not exists", path);
+                panic("error: file '{}' cannot be opened", path);
             }
 
-            std::stringstream ss;
-            ss << file.rdbuf();
-
-            return from_string(ss.str());
+            return from_stream(file);
         }
 
         static result_t from_file(const std::string& path)
@@ -202,8 +247,7 @@ namespace ini_parser
 
         [[nodiscard]] bool has(const std::string& section, const std::string& key) const
         {
-            auto iter = m_data.find(section);
-            return iter != m_data.end() && iter->second.contains(key);
+            return find(section, key) != nullptr;
         }
 
         template <typename T>
@@ -215,18 +259,34 @@ namespace ini_parser
         template <typename T>
         [[nodiscard]] T get(const std::string& section, const std::string& key, const T& fallback) const
         {
-            return has(section, key) ? get<T>(section, key) : fallback;
+            const auto* values = find(section, key);
+            return values ? converter_t<T>::from(*values) : fallback;
         }
 
     private:
+        [[nodiscard]] const std::vector<std::string>* find(const std::string& section, const std::string& key) const
+        {
+            const auto keys = m_data.find(section);
+
+            if (keys == m_data.end())
+            {
+                return nullptr;
+            }
+
+            const auto values = keys->second.find(key);
+            return values != keys->second.end() ? &values->second : nullptr;
+        }
+
         [[nodiscard]] const std::vector<std::string>& raw(const std::string& section, const std::string& key) const
         {
-            if (!has(section, key))
+            const auto* values = find(section, key);
+
+            if (values)
             {
                 panic("error: missing key '{}' in section '{}'", key, section);
             }
 
-            return m_data.at(section).at(key);
+            return *values;
         }
 
         std::map<std::string, std::map<std::string, std::vector<std::string>>> m_data;
