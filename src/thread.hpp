@@ -96,7 +96,7 @@ public:
         }
 
 #if defined(__linux__)
-        return pin(pthread_self(), core);
+        return pin(m_thread.native_handle(), core);
 #else
         return fail_t<int>(ENOTSUP);
 #endif
@@ -124,7 +124,6 @@ private:
         cpu_set_t cpuset{};
 
         CPU_ZERO(&cpuset);
-        CPU_SET(index, &cpuset);
         CPU_SET(static_cast<std::size_t>(core), &cpuset);
 
         return check(pthread_setaffinity_np(thread, sizeof(cpuset), &cpuset));
