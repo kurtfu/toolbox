@@ -44,7 +44,7 @@ void repeat_for(std::chrono::duration<Rep, Period> duration, F&& fn, Args&&... a
     }
 }
 
-[[noreturn]] inline void annotate_and_terminate(const char* file, int line, const std::string& message)
+[[noreturn]] inline void annotate_and_terminate(const char* file, int line, const std::string& message) noexcept
 {
     fmt::print(stderr,
                "Program panicked with\n"
@@ -58,14 +58,14 @@ void repeat_for(std::chrono::duration<Rep, Period> duration, F&& fn, Args&&... a
     std::abort();
 }
 
-[[noreturn]] inline void annotate_and_terminate(const char* file, int line, const char* message)
+[[noreturn]] inline void annotate_and_terminate(const char* file, int line, const char* message) noexcept
 {
     annotate_and_terminate(file, line, std::string(message ? message : "unspecified reason"));
 }
 
 template <typename... Args>
     requires(sizeof...(Args) > 0)
-[[noreturn]] void annotate_and_terminate(const char* file, int line, fmt::format_string<Args...> fmt, Args&&... args)
+[[noreturn]] void annotate_and_terminate(const char* file, int line, fmt::format_string<Args...> fmt, Args&&... args) noexcept
 {
     annotate_and_terminate(file, line, fmt::format(fmt, std::forward<Args>(args)...));
 }
