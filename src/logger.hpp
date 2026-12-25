@@ -23,12 +23,12 @@
 /*****************************************************************************/
 /*** CLASSES *****************************************************************/
 
-namespace log
+namespace logging
 {
     using quill::error;
     using quill::info;
     using quill::warning;
-}  // namespace log
+}  // namespace logging
 
 class logger
 {
