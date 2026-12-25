@@ -8,6 +8,7 @@
 #include <quill/Frontend.h>
 
 #include <quill/LogFunctions.h>
+#include <quill/LogMacros.h>
 #include <quill/Logger.h>
 
 #include <quill/sinks/ConsoleSink.h>
@@ -21,6 +22,13 @@
 
 /*****************************************************************************/
 /*** CLASSES *****************************************************************/
+
+namespace log
+{
+    using quill::error;
+    using quill::info;
+    using quill::warning;
+}  // namespace log
 
 class logger
 {
