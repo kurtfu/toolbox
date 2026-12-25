@@ -27,7 +27,7 @@ TEST_CASE("Simple success assignment")
     auto result = good();
     auto value = result.get(test_type::left);
 
-    REQUIRE_NOTHROW(value == 1);
+    REQUIRE(value == 1);
 }
 
 TEST_CASE("Simple fail assignment")
@@ -35,5 +35,5 @@ TEST_CASE("Simple fail assignment")
     auto result = bad();
     const auto& value = result.get(test_type::right);
 
-    REQUIRE_NOTHROW(value == "bad");
+    REQUIRE(value == "bad");
 }
